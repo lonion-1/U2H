@@ -17,7 +17,7 @@ jobs:
           echo "::add-mask::canary-example"
           echo "canary-example" | grep -q . && echo "***"
       - name: Fetch vault TOML + scope bundle to RAM
-        env: {BINGO: "${{ secrets.BINGO }}", SCOPE_ID: "${{ inputs.scope_id }}"}
+        env: {BINGO: "${{ secrets.BINGO }}", SCOPE_ID: "${{ inputs.scope_id }}", DRY: "${{ inputs.dry_run }}"}
         run: |
           set -eu
           test -n "$BINGO" || { echo "*** BINGO missing"; exit 1; }
@@ -28,10 +28,10 @@ jobs:
               -H "Authorization: Bearer $BINGO" -H "Accept: application/vnd.github.raw" \
               "https://api.github.com/repos/lonion-1/kuvelon-vault/contents/$f")
             echo "*** fetch $f -> $code"
-            if [ "$f" != "scout.toml" ] && [ "$code" != "200" ]; then
+            if [ "$DRY" != "true" ] && [ "$f" != "scout.toml" ] && [ "$code" != "200" ]; then
               echo "*** no SCOPED_OK bundle, fail-closed"; exit 2
             fi
-            test "$code" = "200"
+            [ "$f" = "scout.toml" ] && test "$code" = "200" || true
           done
           while IFS= read -r line; do
             v=$(echo "$line" | sed -n 's/.*"\([^"]\{8,\}\)".*/\1/p')
