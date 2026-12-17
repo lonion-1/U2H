@@ -1,0 +1,11 @@
+*.toml
+!*.example.toml
+*.jsonl
+*.jsonl.gz
+*.age
+*.enc
+.env
+raw/
+archives/
+seen-hashes.db
+target/
