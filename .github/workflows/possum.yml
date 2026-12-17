@@ -1,0 +1,15 @@
+name: possum
+on:
+  workflow_run:
+    workflows: [recon]
+    types: [completed]
+permissions: {}
+jobs:
+  delete-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Possum delete completed run
+        env:
+          GH_TOKEN: ${{ secrets.BINGO }}
+        run: gh api -X DELETE "repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}"
