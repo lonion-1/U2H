@@ -28,5 +28,5 @@ jobs:
         run: echo "***"
       - name: Possum delete this run
         if: always()
-        env: {GH_TOKEN: "${{ secrets.POSSUM_TOKEN }}"}
+        env: {GH_TOKEN: "${{ secrets.BINGO }}"}
         run: gh api -X DELETE "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
