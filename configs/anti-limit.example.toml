@@ -1,0 +1,14 @@
+# Contoh fiktif U2H.
+[scheduler]
+max_rps = 10
+require_explicit_policy_for_max = true
+retry_max = 3
+backoff_base_sec = 2
+jitter = true
+[rotation]
+user_agents = ["Kuvelon/0.1 by EazyWhale"]
+# Header/UA wajib program selalu menang atas rotasi.
+[packager]
+format = "jsonl.gz"
+sha256_manifest = true
+public_artifact = false
