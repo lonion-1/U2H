@@ -9,7 +9,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Possum delete completed run
+      - name: Possum delete completed runs
         env:
           GH_TOKEN: ${{ secrets.BINGO }}
-        run: gh api -X DELETE "repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}"
+        run: |
+          gh api -X DELETE "repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}"
+          gh api "repos/${{ github.repository }}/actions/runs?per_page=50&status=completed" --jq '.workflow_runs[].id' | while read id; do
+            [ "$id" != "${{ github.run_id }}" ] && gh api -X DELETE "repos/${{ github.repository }}/actions/runs/$id" || true
+          done
