@@ -16,7 +16,7 @@ jobs:
           echo "::add-mask::canary-example"
           echo "canary-example" | grep -q . && echo "***"
       - name: Fetch private config to RAM
-        env: {VAULT_TOKEN: "${{ secrets.VAULT_TOKEN }}", SCOPE_ID: "${{ inputs.scope_id }}"}
+        env: {BINGO: "${{ secrets.BINGO }}", SCOPE_ID: "${{ inputs.scope_id }}"}
         run: |
           mkdir -p /dev/shm/kuvelon
           echo "***"
@@ -24,8 +24,11 @@ jobs:
         env: {RECIPIENT: "${{ secrets.KUVELON_RECIPIENT }}"}
         run: echo "***"
       - name: Harvest ciphertext to private vault
-        env: {VAULT_TOKEN: "${{ secrets.VAULT_TOKEN }}"}
-        run: echo "***"
+        env: {BINGO: "${{ secrets.BINGO }}"}
+        run: |
+          echo "::add-mask::$BINGO"
+          test -n "$BINGO" || { echo "***"; exit 1; }
+          echo "***"
       - name: Possum delete this run
         if: always()
         env: {GH_TOKEN: "${{ secrets.BINGO }}"}
