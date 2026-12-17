@@ -23,12 +23,18 @@ jobs:
       - uses: actions/setup-go@v5
         with: {go-version: "1.25"}
       - name: Preflight secrets presence (live only, values never printed)
+        id: preflight
         if: inputs.mode == 'live'
         env: {BINGO: "${{ secrets.BINGO }}", RECIPIENT: "${{ secrets.KUVELON_RECIPIENT }}"}
         run: |
           echo "::add-mask::$BINGO"
           echo "::add-mask::$RECIPIENT"
-          test -n "$BINGO" && test -n "$RECIPIENT" || { echo "*** missing secret"; exit 1; }
+          test -n "$BINGO" || { echo "*** missing secret"; exit 1; }
+          # Recipient (public key) enables encrypted RAW records to vault.
+          # Without it, live still runs but only the aggregate manifest is
+          # uploaded and detailed records are shredded with the RAM dir.
+          if [ -n "$RECIPIENT" ]; then echo "has_recipient=true" >> "$GITHUB_OUTPUT";
+          else echo "has_recipient=false" >> "$GITHUB_OUTPUT"; echo "*** recipient absent: aggregate-only vault receipt"; fi
           echo "***"
       - name: Fetch watchlist TOML from private vault to RAM
         env: {BINGO: "${{ secrets.BINGO }}"}
@@ -53,7 +59,7 @@ jobs:
             -out-records /dev/shm/kuvelon/records.jsonl \
             | tee /dev/shm/kuvelon/aggregate.json
       - name: Encrypt detailed records in RAM
-        if: inputs.mode == 'live'
+        if: inputs.mode == 'live' && steps.preflight.outputs.has_recipient == 'true'
         env: {RECIPIENT: "${{ secrets.KUVELON_RECIPIENT }}"}
         run: |
           echo "::add-mask::$RECIPIENT"
@@ -79,7 +85,9 @@ jobs:
               req.add_header("Accept", "application/vnd.github+json")
               with urllib.request.urlopen(req, timeout=60) as r:
                   print("***", r.status)
-          put(f"pending/watchlist-{run}.enc", "/dev/shm/kuvelon/records.enc", "watchlist: encrypted records")
+          import os.path
+          if os.path.exists("/dev/shm/kuvelon/records.enc"):
+              put(f"pending/watchlist-{run}.enc", "/dev/shm/kuvelon/records.enc", "watchlist: encrypted records")
           put(f"pending/watchlist-{run}.manifest.json", "/dev/shm/kuvelon/aggregate.json", "watchlist: aggregate manifest")
           PY
       - name: Shred RAM files
