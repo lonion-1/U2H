@@ -1,0 +1,87 @@
+name: watchlist
+# Kuvelon watchlist: public bounty program pages only, per-host <=0.2 rps,
+# concurrency 1, robots/security.txt cached per host, logs aggregate + ***.
+# Watchlist TOML is fetched from the private kuvelon-vault into RAM (/dev/shm)
+# with BINGO; tool steps never receive BINGO. Detailed records are encrypted
+# in RAM and uploaded to vault pending/; only aggregate counts reach the log.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dry-run validates only; live fetches program pages
+        type: choice
+        options: [dry-run, live]
+        default: dry-run
+permissions: {}
+concurrency: {group: kuvelon-watchlist, cancel-in-progress: false}
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.25"}
+      - name: Preflight secrets presence (live only, values never printed)
+        if: inputs.mode == 'live'
+        env: {BINGO: "${{ secrets.BINGO }}", RECIPIENT: "${{ secrets.KUVELON_RECIPIENT }}"}
+        run: |
+          echo "::add-mask::$BINGO"
+          echo "::add-mask::$RECIPIENT"
+          test -n "$BINGO" && test -n "$RECIPIENT" || { echo "*** missing secret"; exit 1; }
+          echo "***"
+      - name: Fetch watchlist TOML from private vault to RAM
+        env: {BINGO: "${{ secrets.BINGO }}"}
+        run: |
+          echo "::add-mask::$BINGO"
+          test -n "$BINGO" || { echo "*** missing secret"; exit 1; }
+          mkdir -p /dev/shm/kuvelon
+          curl -fsSL -H "Authorization: Bearer $BINGO" -H "Accept: application/vnd.github.raw+json" \
+            "https://api.github.com/repos/lonion-1/kuvelon-vault/contents/watchlist.toml?ref=main" \
+            -o /dev/shm/kuvelon/watchlist.toml
+          test -s /dev/shm/kuvelon/watchlist.toml
+          echo "***"
+      - name: Test and dry-run (aggregate only)
+        run: |
+          go test ./...
+          go run ./cmd/kuvelon-watchlist -config /dev/shm/kuvelon/watchlist.toml -dry-run \
+            | tee /dev/shm/kuvelon/aggregate.json
+      - name: Live run (no BINGO in this step)
+        if: inputs.mode == 'live'
+        run: |
+          go run ./cmd/kuvelon-watchlist -config /dev/shm/kuvelon/watchlist.toml \
+            -out-records /dev/shm/kuvelon/records.jsonl \
+            | tee /dev/shm/kuvelon/aggregate.json
+      - name: Encrypt detailed records in RAM
+        if: inputs.mode == 'live'
+        env: {RECIPIENT: "${{ secrets.KUVELON_RECIPIENT }}"}
+        run: |
+          echo "::add-mask::$RECIPIENT"
+          go run ./cmd/u2h -silent -in /dev/shm/kuvelon/records.jsonl \
+            -recipient "$RECIPIENT" -o /dev/shm/kuvelon/records.enc
+          test -s /dev/shm/kuvelon/records.enc
+          echo "***"
+      - name: Upload ciphertext and aggregate manifest to private vault
+        if: inputs.mode == 'live'
+        env: {BINGO: "${{ secrets.BINGO }}", RUN_ID: "${{ github.run_id }}"}
+        run: |
+          echo "::add-mask::$BINGO"
+          python3 - <<'PY'
+          import base64, json, os, urllib.request
+          bingo = os.environ["BINGO"]; run = os.environ["RUN_ID"]
+          def put(path, local, msg):
+              body = json.dumps({"message": msg, "branch": "main",
+                  "content": base64.b64encode(open(local, "rb").read()).decode()}).encode()
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/lonion-1/kuvelon-vault/contents/{path}",
+                  data=body, method="PUT")
+              req.add_header("Authorization", "Bearer " + bingo)
+              req.add_header("Accept", "application/vnd.github+json")
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  print("***", r.status)
+          put(f"pending/watchlist-{run}.enc", "/dev/shm/kuvelon/records.enc", "watchlist: encrypted records")
+          put(f"pending/watchlist-{run}.manifest.json", "/dev/shm/kuvelon/aggregate.json", "watchlist: aggregate manifest")
+          PY
+      - name: Shred RAM files
+        if: always()
+        run: rm -rf /dev/shm/kuvelon && echo "***"
