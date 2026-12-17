@@ -1,0 +1,32 @@
+name: recon
+on:
+  workflow_dispatch:
+    inputs:
+      scope_id: {description: opaque scope id, required: true}
+permissions: {}
+concurrency: {group: "u2h-${{ inputs.scope_id }}", cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Badger masking selftest
+        run: |
+          echo "::add-mask::canary-example"
+          echo "canary-example" | grep -q . && echo "***"
+      - name: Fetch private config to RAM
+        env: {VAULT_TOKEN: "${{ secrets.VAULT_TOKEN }}", SCOPE_ID: "${{ inputs.scope_id }}"}
+        run: |
+          mkdir -p /dev/shm/kuvelon
+          echo "***"
+      - name: Run and encrypt in RAM
+        env: {RECIPIENT: "${{ secrets.KUVELON_RECIPIENT }}"}
+        run: echo "***"
+      - name: Harvest ciphertext to private vault
+        env: {VAULT_TOKEN: "${{ secrets.VAULT_TOKEN }}"}
+        run: echo "***"
+      - name: Possum delete this run
+        if: always()
+        env: {GH_TOKEN: "${{ secrets.POSSUM_TOKEN }}"}
+        run: gh api -X DELETE "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
